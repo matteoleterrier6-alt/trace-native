@@ -8,7 +8,13 @@
     "scheme": "tracenative",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.trace.collect",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "TRACÉ mesure ta conduite pendant le trajet (vitesse, distance, tracé).",
+        "NSMotionUsageDescription": "TRACÉ détecte les freinages, accélérations et virages via les capteurs de mouvement.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -37,6 +43,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "d5d66dfb-27b7-4cc9-b2fe-290f1629c507"
+      }
+    },
+    "owner": "matt_lt"
   }
 }
