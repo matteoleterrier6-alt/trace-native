@@ -46,3 +46,6 @@ app-template-backup/
 src-template-backup/
 
 node_modules-old56/
+
+# captures d'iteration visuelle
+shots/
