@@ -1,53 +1,46 @@
-// Hôte web : canvas DOM. Sert uniquement à itérer vite sur la
-// composition et les valeurs — le jugement final reste l'iPhone.
+// Hôte web : canvas DOM. Sert à itérer vite sur la composition et les
+// valeurs — le jugement final reste l'iPhone.
 //
-// Deux ajustements propres au web :
-//  - R3F mesure son conteneur avant que react-native-web ait posé le
-//    layout : la mesure initiale revient à 0 et le buffer de rendu reste
-//    à 300×150. Un événement resize après montage le force à recalculer.
-//  - preserveDrawingBuffer permet de capturer le rendu pour l'itération
-//    visuelle. Sans lui, le buffer est vidé après composition.
+// Le conteneur est dimensionné explicitement au viewport. Sous
+// react-native-web la chaîne de flex ne propage pas de hauteur fiable :
+// R3F mesurait 1280×656 pour un canvas de 1280×720, donc un aspect de
+// caméra faux et une image déformée. `position: fixed` + 100vw/100vh
+// rend la mesure indépendante de la chaîne de parents.
+//
+// preserveDrawingBuffer sert uniquement à capturer le rendu pour
+// l'itération visuelle ; il n'est pas repris côté natif (coût inutile).
 import { useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { World, CAMERA, LOOK_AT } from "./World";
 
-const FIT = ".trace-canvas>canvas{width:100%!important;height:100%!important;display:block!important}";
+const FILL = { position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh" };
 
 export default function CanvasHost() {
+  // R3F ne construit son root qu'après une première mesure non nulle de son
+  // conteneur, via ResizeObserver. Si l'onglet n'est pas peint au montage,
+  // l'observateur ne se déclenche pas et le canvas reste à 300×150 sans la
+  // moindre erreur. Un événement resize force la mesure. Sans effet quand
+  // tout va bien.
   useEffect(() => {
     const kick = () => window.dispatchEvent(new Event("resize"));
-    const t = setTimeout(kick, 60);
     kick();
+    const t = setTimeout(kick, 80);
     return () => clearTimeout(t);
   }, []);
 
   return (
-    <>
-      <style>{FIT}</style>
-      <Canvas
-        className="trace-canvas"
-        shadows
-        camera={CAMERA}
-        dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
-        onCreated={(state) => {
-          globalThis.__r3f = state; // sonde de dev : inspection du rendu depuis la console
-          state.camera.lookAt(...LOOK_AT);
-          // Sous react-native-web, la boucle interne de R3F ne démarre pas
-          // (frame reste à 0 alors que le renderer fonctionne : un rendu manuel
-          // produit bien ses draw calls). On la pilote donc nous-mêmes.
-          // Spécifique au harnais web — le natif passe par expo-gl, à vérifier
-          // sur iPhone. À reprendre à l'étape 3 quand useFrame sera nécessaire.
-          const tick = () => {
-            state.gl.render(state.scene, state.camera);
-            state.__raf = requestAnimationFrame(tick);
-          };
-          tick();
-        }}
-        style={{ position: "absolute", inset: 0 }}
-      >
-        <World />
-      </Canvas>
-    </>
+    <Canvas
+      shadows
+      camera={CAMERA}
+      dpr={[1, 2]}
+      gl={{ antialias: true, preserveDrawingBuffer: true }}
+      style={FILL}
+      onCreated={(state) => {
+        globalThis.__r3f = state; // sonde de dev : inspection et capture
+        state.camera.lookAt(...LOOK_AT);
+      }}
+    >
+      <World />
+    </Canvas>
   );
 }
