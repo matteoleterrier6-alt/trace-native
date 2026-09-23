@@ -23,3 +23,18 @@ export const ui = StyleSheet.create({
   btnEnd: { borderWidth: 1, borderColor: "rgba(232,237,241,.15)", borderRadius: 10, paddingVertical: 8, paddingHorizontal: 16 },
   tag: { color: "#6B7C8A", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" },
 });
+
+// Palette du monde TRACE (carte blanche + voiture). Valeurs validees en
+// prototype : terre de reference, eau plus froide, vegetal legerement chaud.
+// Le meme jeu sert au style MapLibre et a la scene 3D.
+export const M = {
+  terre: "#EDEFF2",
+  eau: "#DCE4EC",
+  vert: "#E4EAE2",
+  route: "#FFFFFF",
+  liseré: "#DFE3E8",
+  bati: "#F3F5F7",
+  encre: "#1C2530",   // texte sur fond clair
+  attenue: "#7A8894",
+  alerte: "#F2604C",
+};

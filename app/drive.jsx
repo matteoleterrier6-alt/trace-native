@@ -1,20 +1,29 @@
-// Drive : HUD vitesse + panneau limite, score live, journal des événements.
+// Trajet en cours : la voiture 3D posee sur le monde, la vitesse et la
+// limitation en haut, tout le reste en annotations discretes.
+//
+// Le fond sera la carte MapLibre (development build requis) ; en attendant
+// il porte la couleur de terre du style, pour que le cadrage et les valeurs
+// soient deja justes.
 import { useEffect, useState } from "react";
 import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 import { router, Stack } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { engine, endTripManual } from "../hooks/tripSession";
 import { fmtT, fmtDur } from "../lib/util.js";
 import { gradeOf, TYPE_LABEL } from "../lib/scoring.js";
 import { OVERSPEED_TOL } from "../lib/params.js";
-import { C, ui } from "../theme";
+import CanvasHost from "../scene/CanvasHost";
+import { DriveScene, CAMERA, LOOK_AT } from "../scene/DriveScene";
+import { M } from "../theme";
 
 export default function Drive() {
   useKeepAwake();
+  const inset = useSafeAreaInsets();
   const [live, setLive] = useState(engine.getLive());
 
   useEffect(() => {
-    const iv = setInterval(() => { if (engine.isRunning()) setLive(engine.getLive()); }, 200);
+    const iv = setInterval(() => { if (engine.isRunning()) setLive(engine.getLive()); }, 100);
     return () => clearInterval(iv);
   }, []);
 
@@ -22,60 +31,107 @@ export default function Drive() {
   const over = live.limit && live.speed > live.limit + OVERSPEED_TOL;
 
   return (
-    <View style={[ui.screen, { padding: 18, gap: 14 }]}>
-      <Stack.Screen options={{ title: "Trajet en cours", headerBackVisible: false }} />
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Pressable style={ui.btnEnd} onPress={() => { endTripManual(); router.replace("/"); }}>
-          <Text style={ui.btnGhostText}>Terminer</Text>
+    <View style={s.monde}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* La voiture, posee sur le monde. Fond transparent. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <CanvasHost camera={CAMERA} lookAt={LOOK_AT}>
+          <DriveScene live={live} />
+        </CanvasHost>
+      </View>
+
+      {/* HAUT : vitesse et limitation, comme convenu. */}
+      <View style={[s.haut, { paddingTop: inset.top + 8 }]} pointerEvents="box-none">
+        <Pressable style={s.terminer} onPress={() => { endTripManual(); router.replace("/"); }}>
+          <Text style={s.terminerTxt}>Terminer</Text>
         </Pressable>
-        <Text style={ui.tag}>{!live.stable ? "instable · pause" : live.cal ? "calibré" : "calibration…"}</Text>
-      </View>
 
-      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 18 }}>
-        <Text style={[s.speed, over && { color: C.bad }]}>{Math.round(live.speed)}</Text>
-        <Text style={ui.muted}>km/h</Text>
-        {live.limit != null && (
-          <View style={s.sign}><Text style={s.signText}>{live.limit}</Text></View>
+        <View style={s.vitesseBloc}>
+          <Text style={[s.vitesse, over && { color: M.alerte }]}>{Math.round(live.speed)}</Text>
+          <Text style={s.unite}>km/h</Text>
+        </View>
+
+        {live.limit != null ? (
+          <View style={[s.panneau, over && s.panneauAlerte]}>
+            <Text style={s.panneauTxt}>{live.limit}</Text>
+          </View>
+        ) : (
+          <View style={s.panneauVide} />
         )}
       </View>
 
-      <View style={{ alignItems: "center", gap: 2 }}>
-        <Text style={[s.score, { color: C[g.tone] }]}>{live.score}</Text>
-        <Text style={[ui.label, { color: C[g.tone] }]}>{!live.stable ? "EN PAUSE" : g.label.toUpperCase()}</Text>
-      </View>
+      {/* BAS : le score et l'etat, en retrait. */}
+      <View style={[s.bas, { paddingBottom: inset.bottom + 10 }]} pointerEvents="box-none">
+        <View style={s.journal} pointerEvents="none">
+          <FlatList
+            data={live.visible}
+            inverted
+            keyExtractor={(e, i) => `${e.t}-${i}`}
+            renderItem={({ item: e }) => (
+              <View style={s.ligne}>
+                <View style={[s.pastille, { backgroundColor: e.sev === "hard" ? M.alerte : "#C9A227" }]} />
+                <Text style={s.ligneTxt}>{TYPE_LABEL[e.type] || e.type}</Text>
+                <Text style={s.ligneVal}>
+                  {e.type === "speed" ? (e.over != null ? `+${e.over} km/h` : "") : `${e.g.toFixed(2)} g`}
+                </Text>
+                <Text style={s.ligneT}>{fmtT(e.t)}</Text>
+              </View>
+            )}
+          />
+        </View>
 
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {[[fmtDur(live.elapsed), "durée"], [live.gMag.toFixed(2), "force g"], [String(live.count), "évts"], [`${live.unstableSec}s`, "instable"]].map(([v, l]) => (
-          <View key={l} style={s.metric}>
-            <Text style={s.metricVal}>{v}</Text>
-            <Text style={ui.label}>{l}</Text>
+        <View style={s.socle}>
+          <View>
+            <Text style={s.score}>{live.score}</Text>
+            <Text style={s.grade}>{!live.stable ? "EN PAUSE" : g.label.toUpperCase()}</Text>
           </View>
-        ))}
+          <View style={s.metriques}>
+            {[[fmtDur(live.elapsed), "durée"], [live.gMag.toFixed(2), "g"],
+              [String(live.count), "évts"], [`${live.unstableSec}s`, "instable"]].map(([v, l]) => (
+              <View key={l} style={s.metrique}>
+                <Text style={s.metriqueVal}>{v}</Text>
+                <Text style={s.metriqueLbl}>{l}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={s.calibration}>
+            {!live.stable ? "téléphone instable · scoring suspendu" : live.cal ? "axe calibré" : "calibration en cours…"}
+          </Text>
+        </View>
       </View>
-
-      <FlatList
-        data={live.visible}
-        keyExtractor={(e, i) => `${e.t}-${i}`}
-        ListEmptyComponent={<Text style={[ui.muted, { textAlign: "center", paddingTop: 10 }]}>Conduis. Chaque geste pénalisé s'affichera ici.</Text>}
-        renderItem={({ item: e }) => (
-          <View style={[s.logRow, { borderLeftColor: e.sev === "hard" ? C.bad : C.warn }]}>
-            <Text style={[s.logType, e.sev === "hard" && { color: C.bad }]}>{TYPE_LABEL[e.type] || e.type}</Text>
-            <Text style={ui.mono}>{e.type === "speed" ? (e.over != null ? `+${e.over} km/h` : "") : `${e.g.toFixed(2)} g`}</Text>
-            <Text style={[ui.mono, { color: C.muted }]}>{fmtT(e.t)}</Text>
-          </View>
-        )}
-      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  speed: { color: C.ink, fontSize: 56, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  sign: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#fff", borderWidth: 6, borderColor: "#D53832", alignItems: "center", justifyContent: "center" },
-  signText: { color: "#111", fontWeight: "700", fontSize: 18 },
-  score: { fontSize: 64, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  metric: { flex: 1, backgroundColor: C.surface, borderRadius: 12, padding: 10, alignItems: "center", gap: 2 },
-  metricVal: { color: C.ink, fontWeight: "700", fontSize: 16 },
-  logRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, borderLeftWidth: 3, borderRadius: 10, padding: 10, marginBottom: 6 },
-  logType: { color: C.warn, fontWeight: "700", flex: 1, textTransform: "uppercase", fontSize: 12 },
+  monde: { flex: 1, backgroundColor: M.terre },
+  haut: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row",
+    alignItems: "center", gap: 12, paddingHorizontal: 16 },
+  terminer: { borderWidth: 1, borderColor: "rgba(28,37,48,.16)", borderRadius: 10,
+    paddingVertical: 7, paddingHorizontal: 13, backgroundColor: "rgba(255,255,255,.72)" },
+  terminerTxt: { color: M.encre, fontWeight: "600", fontSize: 13 },
+  vitesseBloc: { flex: 1, flexDirection: "row", alignItems: "baseline", justifyContent: "flex-end", gap: 5 },
+  vitesse: { color: M.encre, fontSize: 46, fontWeight: "700", fontVariant: ["tabular-nums"], letterSpacing: -1 },
+  unite: { color: M.attenue, fontSize: 12, fontWeight: "600" },
+  panneau: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#fff",
+    borderWidth: 5, borderColor: "#D53832", alignItems: "center", justifyContent: "center" },
+  panneauAlerte: { borderColor: M.alerte },
+  panneauVide: { width: 46, height: 46 },
+  panneauTxt: { color: "#111", fontWeight: "700", fontSize: 16 },
+  bas: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, gap: 10 },
+  journal: { maxHeight: 108 },
+  ligne: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  pastille: { width: 6, height: 6, borderRadius: 3 },
+  ligneTxt: { flex: 1, color: M.encre, fontSize: 12, fontWeight: "600", textTransform: "uppercase" },
+  ligneVal: { color: M.encre, fontSize: 12, fontVariant: ["tabular-nums"] },
+  ligneT: { color: M.attenue, fontSize: 11, fontVariant: ["tabular-nums"] },
+  socle: { flexDirection: "row", alignItems: "flex-end", gap: 14, flexWrap: "wrap" },
+  score: { color: M.encre, fontSize: 34, fontWeight: "700", fontVariant: ["tabular-nums"], lineHeight: 36 },
+  grade: { color: M.attenue, fontSize: 10, letterSpacing: 1.1, fontWeight: "600" },
+  metriques: { flex: 1, flexDirection: "row", gap: 14, justifyContent: "flex-end" },
+  metrique: { alignItems: "flex-end" },
+  metriqueVal: { color: M.encre, fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  metriqueLbl: { color: M.attenue, fontSize: 9, letterSpacing: 0.6, textTransform: "uppercase" },
+  calibration: { width: "100%", color: M.attenue, fontSize: 10.5, letterSpacing: 0.3 },
 });

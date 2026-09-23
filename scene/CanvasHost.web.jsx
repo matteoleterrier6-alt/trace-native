@@ -1,26 +1,22 @@
-// Hôte web : canvas DOM. Sert à itérer vite sur la composition et les
-// valeurs — le jugement final reste l'iPhone.
+// Hote web : canvas DOM transparent. Sert a iterer vite sur la composition —
+// le jugement final reste l'iPhone.
 //
-// Le conteneur est dimensionné explicitement au viewport. Sous
-// react-native-web la chaîne de flex ne propage pas de hauteur fiable :
-// R3F mesurait 1280×656 pour un canvas de 1280×720, donc un aspect de
-// caméra faux et une image déformée. `position: fixed` + 100vw/100vh
-// rend la mesure indépendante de la chaîne de parents.
-//
-// preserveDrawingBuffer sert uniquement à capturer le rendu pour
-// l'itération visuelle ; il n'est pas repris côté natif (coût inutile).
+// Conteneur dimensionne explicitement au viewport : sous react-native-web la
+// chaine de flex ne propage pas de hauteur fiable, et R3F mesurait 1280x656
+// pour un canvas de 1280x720, donc un aspect de camera faux.
 import { useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
-import { World, CAMERA, LOOK_AT } from "./World";
 
+// Unites de viewport volontairement : avec width/height en pourcentage, la
+// mesure depend de la chaine de parents react-native-web, qui ne se resout
+// pas de maniere fiable. Le canvas doit de toute facon couvrir l'ecran.
 const FILL = { position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh" };
 
-export default function CanvasHost() {
-  // R3F ne construit son root qu'après une première mesure non nulle de son
+export default function CanvasHost({ camera, lookAt, children }) {
+  // R3F ne construit son root qu'apres une premiere mesure non nulle de son
   // conteneur, via ResizeObserver. Si l'onglet n'est pas peint au montage,
-  // l'observateur ne se déclenche pas et le canvas reste à 300×150 sans la
-  // moindre erreur. Un événement resize force la mesure. Sans effet quand
-  // tout va bien.
+  // l'observateur ne se declenche jamais : le canvas reste a 300x150, aucune
+  // geometrie n'est rendue, et l'ecran reste vide sans la moindre erreur.
   useEffect(() => {
     const kick = () => window.dispatchEvent(new Event("resize"));
     kick();
@@ -31,16 +27,17 @@ export default function CanvasHost() {
   return (
     <Canvas
       shadows
-      camera={CAMERA}
+      camera={camera}
       dpr={[1, 2]}
-      gl={{ antialias: true, preserveDrawingBuffer: true }}
+      gl={{ alpha: true, antialias: true }}
       style={FILL}
       onCreated={(state) => {
-        globalThis.__r3f = state; // sonde de dev : inspection et capture
-        state.camera.lookAt(...LOOK_AT);
+        globalThis.__r3f = state; // sonde de dev
+        state.gl.setClearAlpha(0); // la carte doit rester visible dessous
+        if (lookAt) state.camera.lookAt(...lookAt);
       }}
     >
-      <World />
+      {children}
     </Canvas>
   );
 }

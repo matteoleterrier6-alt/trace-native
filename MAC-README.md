@@ -1,67 +1,120 @@
-# TRACÉ natif — lancer sur Mac (Xcode local, signature gratuite)
+# TRACÉ — à faire sur le Mac
 
-Stratégie : pas d'EAS ni d'Apple Developer payant. Xcode local,
-simulateur d'abord, iPhone physique via personal team (Apple ID gratuit).
+Pas d'EAS, pas de compte Apple payant. Xcode en local, signature gratuite.
 
-## Prérequis (une fois)
+---
 
-1. **Xcode** depuis l'App Store (gros téléchargement), puis l'ouvrir une
-   fois pour accepter la licence et laisser installer les composants iOS.
-2. **Outils ligne de commande** : `xcode-select --install`
-3. **Node 20+** : `brew install node` (ou installeur nodejs.org)
-4. Cloner le projet :
-   ```sh
-   git clone https://github.com/matteoleterrier6-alt/trace-native.git
-   cd trace-native && npm install
-   ```
+# ⚠️ PRIORITÉ ACTUELLE : la preuve capteurs
 
-## Simulateur (aucune signature requise)
+**Pourquoi.** L'app n'a jamais tourné sur un vrai téléphone. On ne sait pas si
+le GPS délivre des positions ni si les capteurs de mouvement répondent en
+natif. Toute la nouvelle interface 3D ne fait qu'**afficher ces données** : si
+le socle ne délivre pas, la plus belle carte du monde montrera une voiture
+immobile sur une route vide — et on croira que le problème vient de la 3D.
+
+**Durée : environ 30 minutes, dont 10 de conduite.**
+
+## 1. Installer (une seule fois)
 
 ```sh
-npx expo run:ios
+# Xcode depuis l'App Store, puis l'ouvrir une fois pour accepter la licence
+xcode-select --install
+brew install node          # ou l'installeur sur nodejs.org
 ```
 
-Premier lancement long : génération du projet natif (`ios/`) + CocoaPods
-(installés automatiquement) + compilation. Les suivants sont rapides.
-Limite : le simulateur n'a **ni accéléromètre ni GPS réel** — bon pour
-vérifier l'UI et la persistance, pas pour le scoring.
+## 2. Récupérer le projet
 
-## iPhone physique (signature gratuite « personal team »)
+```sh
+git clone https://github.com/matteoleterrier6-alt/trace-native.git
+cd trace-native
+npm install
+```
 
-1. Sur l'iPhone : Réglages → Confidentialité et sécurité →
-   **Mode développeur** → activer (redémarrage).
-2. iPhone branché en USB (le déverrouiller, « Se fier à cet ordinateur »).
-3. ```sh
-   npx expo run:ios --device
-   ```
-4. À la première erreur de signature : ouvrir `ios/tracenative.xcworkspace`
-   dans Xcode → cible **tracenative** → onglet **Signing & Capabilities** →
-   cocher *Automatically manage signing* → **Team** : ton Apple ID
-   (« Personal Team » — ajoute ton Apple ID dans Xcode → Settings →
-   Accounts si absent). Si l'identifiant de bundle est refusé (unicité),
-   le suffixer, ex. `com.trace.collect.matteo`.
-5. Relancer `npx expo run:ios --device`. Sur l'iPhone, autoriser le
-   certificat : Réglages → Général → VPN et gestion de l'appareil →
-   faire confiance au développeur.
-6. Accepter les permissions localisation + mouvement au premier lancement.
+(Si le dossier existe déjà : `cd trace-native && git pull && npm install`)
 
-## Limites de la signature gratuite (à connaître)
+## 3. Lancer sur l'iPhone
 
-- L'app **expire au bout de 7 jours** → rebrancher et relancer
-  `npx expo run:ios --device` pour re-signer.
-- Maximum 3 apps signées ainsi par appareil.
-- Pas de notifications push (on n'en a pas au squelette).
-- Le build tourne ensuite **sans le Mac** : une fois installée, l'app est
-  autonome sur l'iPhone pendant ses 7 jours.
+Sur l'iPhone, **une seule fois** : Réglages → Confidentialité et sécurité →
+**Mode développeur** → activer → redémarrer.
 
-## Vérifier que tout marche (protocole du premier trajet)
+Brancher l'iPhone en USB, le déverrouiller, accepter « Se fier à cet ordinateur ».
 
-1. « Lancer une veille », accepter les permissions, poser le téléphone.
-2. Rouler : le trajet doit démarrer seul (> 18 km/h soutenu ~8 s).
-3. Pendant le trajet : vitesse au HUD (= GPS OK), « calibré » après
-   quelques accélérations franches en ligne droite (= capteurs OK).
-4. Terminer, choisir « Je conduisais », ouvrir le passeport,
-   **Exporter mes données (JSON)** → à comparer champ à champ avec un
-   export du build web.
+```sh
+npx expo run:ios --device
+```
 
-Tests du moteur (sans Mac ni téléphone) : `node scripts/parity.mjs`.
+Choisir l'iPhone dans la liste. Le premier build est long (10-20 min).
+
+### Si ça bloque sur la signature
+
+Ouvrir `ios/tracenative.xcworkspace` dans Xcode → cible **tracenative** →
+onglet **Signing & Capabilities** → cocher *Automatically manage signing* →
+**Team** : choisir son Apple ID (« Personal Team »). S'il n'apparaît pas :
+Xcode → Settings → Accounts → ajouter son Apple ID.
+
+Si l'identifiant de bundle est refusé pour cause d'unicité, le suffixer :
+`com.trace.collect.matteo`. Puis relancer `npx expo run:ios --device`.
+
+Sur l'iPhone, autoriser le certificat : Réglages → Général → VPN et gestion
+de l'appareil → faire confiance au développeur.
+
+> Signature gratuite : l'app **expire au bout de 7 jours**. Rebrancher et
+> relancer la commande pour la re-signer. Maximum 3 apps ainsi par appareil.
+
+## 4. Le test lui-même
+
+Accepter les permissions **localisation** et **mouvement** au premier lancement.
+
+Appuyer sur **Démarrer manuellement**, poser le téléphone dans le vide-poche,
+et rouler dix minutes en ville (avec au moins un arrêt complet et quelques
+freinages francs).
+
+### Les cinq choses à vérifier
+
+| # | Ce qu'on regarde | Ce que ça prouve |
+|---|---|---|
+| 1 | La **vitesse en haut** monte quand on roule | le GPS délivre |
+| 2 | Le **panneau de limitation** apparaît | Overpass répond |
+| 3 | La **force g** (en bas) bouge quand on freine | l'accéléromètre délivre |
+| 4 | « calibration en cours… » devient « **axe calibré** » | capteurs + GPS se combinent |
+| 5 | Un freinage franc crée une **ligne au journal** | la chaîne complète fonctionne |
+
+Le point **4** est le plus important : il ne s'obtient qu'après quelques
+accélérations et freinages francs **en ligne droite**. Il peut prendre une à
+deux minutes. S'il n'arrive jamais, c'est le signe à rapporter en priorité.
+
+## 5. Récupérer les données
+
+Appuyer sur **Terminer** → **Je conduisais** → ouvrir le **passeport** →
+**Exporter mes données (JSON)** → se les envoyer (AirDrop, Notes, mail).
+
+## 6. Ce qu'il faut rapporter
+
+Le fichier JSON, plus les réponses à ces trois questions :
+
+1. Lesquels des cinq points ci-dessus ont fonctionné, lesquels non ?
+2. Est-ce que l'app a planté, chauffé, ou vidé la batterie anormalement ?
+3. Est-ce que l'écran est resté allumé tout le trajet ?
+
+---
+
+# Pour plus tard : la carte (development build)
+
+La carte MapLibre n'existe pas dans Expo Go et impose un development build —
+c'est-à-dire exactement la commande `npx expo run:ios --device` ci-dessus.
+Rien de plus à installer côté Mac : quand le code de la carte sera prêt, il
+suffira de refaire un `git pull` puis de relancer la même commande.
+
+# Tester le moteur sans téléphone
+
+```sh
+node scripts/parity.mjs     # 14 tests du moteur de scoring
+```
+
+# Voir les prototypes 3D dans un navigateur
+
+```sh
+python3 -m http.server 8123
+# puis http://localhost:8123/proto/map.html   (style de carte blanc)
+#      http://localhost:8123/proto/drive.html (monde + voiture)
+```

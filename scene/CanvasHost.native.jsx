@@ -1,17 +1,20 @@
-// Hôte natif : contexte GL via expo-gl. La scène rendue est
-// exactement la même que sur web (World.jsx), seul le backend change.
+// Hote natif : contexte GL via expo-gl. La scene rendue est exactement la
+// meme que sur web, seul le backend change.
 import { Canvas } from "@react-three/fiber/native";
-import { World, CAMERA, LOOK_AT } from "./World";
 
-export default function CanvasHost() {
+export default function CanvasHost({ camera, lookAt, children }) {
   return (
     <Canvas
       shadows
-      camera={CAMERA}
-      onCreated={({ camera }) => camera.lookAt(...LOOK_AT)}
-      style={{ flex: 1 }}
+      camera={camera}
+      gl={{ alpha: true, antialias: true }}
+      style={{ flex: 1, backgroundColor: "transparent" }}
+      onCreated={(state) => {
+        state.gl.setClearAlpha(0); // la carte doit rester visible dessous
+        if (lookAt) state.camera.lookAt(...lookAt);
+      }}
     >
-      <World />
+      {children}
     </Canvas>
   );
 }
