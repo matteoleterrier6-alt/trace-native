@@ -13,6 +13,7 @@ import { engine, endTripManual } from "../hooks/tripSession";
 import { fmtT, fmtDur } from "../lib/util.js";
 import { gradeOf, TYPE_LABEL } from "../lib/scoring.js";
 import { OVERSPEED_TOL } from "../lib/params.js";
+import MapHost from "../scene/MapHost";
 import CanvasHost from "../scene/CanvasHost";
 import { DriveScene, CAMERA, LOOK_AT } from "../scene/DriveScene";
 import { M } from "../theme";
@@ -34,7 +35,12 @@ export default function Drive() {
     <View style={s.monde}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* La voiture, posee sur le monde. Fond transparent. */}
+      {/* Le monde : vraies routes, style blanc TRACE, incline comme un GPS. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <MapHost lat={live.lat} lon={live.lon} cap={live.cap} />
+      </View>
+
+      {/* La voiture, posee dessus. Fond transparent. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <CanvasHost camera={CAMERA} lookAt={LOOK_AT}>
           <DriveScene live={live} />
