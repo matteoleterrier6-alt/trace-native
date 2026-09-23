@@ -29,7 +29,7 @@ export function Car({ couleur = "#FFFFFF", couleurRoue = "#D6DADE" }) {
   }, []);
 
   const roue = useMemo(() => {
-    const g = new THREE.CylinderGeometry(CAR.rayonRoue, CAR.rayonRoue, 0.24, 20);
+    const g = new THREE.CylinderGeometry(CAR.rayonRoue, CAR.rayonRoue, 0.24, 12);
     g.rotateZ(Math.PI / 2); // axe de rotation le long de x
     return g;
   }, []);

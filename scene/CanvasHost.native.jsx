@@ -5,8 +5,9 @@ import { Canvas } from "@react-three/fiber/native";
 export default function CanvasHost({ camera, lookAt, children }) {
   return (
     <Canvas
-      shadows
+      frameloop="demand"
       camera={camera}
+      dpr={[1, 1.75]}   // plafonne : un ecran 3x couterait 9 fois plus de pixels
       gl={{ alpha: true, antialias: true }}
       style={{ flex: 1, backgroundColor: "transparent" }}
       onCreated={(state) => {
