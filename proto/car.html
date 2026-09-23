@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#F4F6F8;overflow:hidden}canvas{display:block}
+</style></head><body>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+
+const V = { ciel:"#F4F6F8", sol:"#E8EBEF", route:"#EDEFF2", objet:"#FFFFFF", roue:"#D6DADE" };
+const W = 480, H = 1040;
+
+const Q0 = new URLSearchParams(location.search);
+const num = (k,d)=>{ const v=parseFloat(Q0.get(k)); return isNaN(v)?d:v; };
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(V.ciel);
+scene.fog = new THREE.Fog(V.ciel, 22, 78);
+
+const camera = new THREE.PerspectiveCamera(num("fov",40), 375/812, 0.1, 200);
+camera.position.set(num("cx",0), num("cy",2.0), num("cz",10));
+camera.lookAt(num("lx",0), num("ly",1.0), num("lz",0));
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+renderer.setPixelRatio(2); renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;   // identique au defaut de R3F
+renderer.toneMappingExposure = num("exp", 1.0);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(V.ciel, V.sol, 2.4));
+const key = new THREE.DirectionalLight(0xffffff, 1.9);
+key.position.set(-8, 13, -5); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048); key.shadow.radius = 10; key.shadow.bias = -0.0005;
+Object.assign(key.shadow.camera, { left:-16, right:16, top:16, bottom:-16, near:1, far:48 });
+key.shadow.camera.updateProjectionMatrix();
+scene.add(key);
+
+// sol + route
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(400,400), new THREE.MeshStandardMaterial({color:V.sol, roughness:.95}));
+sol.rotation.x = -Math.PI/2; sol.receiveShadow = true; scene.add(sol);
+const route = new THREE.Mesh(new THREE.PlaneGeometry(8.4,300), new THREE.MeshStandardMaterial({color:V.route, roughness:.9}));
+route.rotation.x = -Math.PI/2; route.position.y = 0.004; route.receiveShadow = true; scene.add(route);
+
+// --- VOITURE : profil lateral extrude sur la largeur, puis oriente ---
+// Front en -x, arriere en +x ; rotation -90deg -> front vers -z, arriere vers la camera.
+const p = [[-2.25,.32],[-2.22,.60],[-1.90,.76],[-0.90,.84],[-0.30,1.36],[0.80,1.40],[1.50,.94],[2.10,.90],[2.24,.62],[2.25,.32]];
+const shape = new THREE.Shape();
+shape.moveTo(p[0][0], p[0][1]);
+for (let i=1;i<p.length;i++) shape.lineTo(p[i][0], p[i][1]);
+shape.lineTo(-2.25,.32);
+const geo = new THREE.ExtrudeGeometry(shape, { depth:1.68, bevelEnabled:false, curveSegments:4 });
+geo.translate(0,0,-0.84);
+const car = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:V.objet, roughness:.62, metalness:0}));
+car.rotation.y = -Math.PI/2; car.castShadow = true; car.receiveShadow = true;
+scene.add(car);
+
+const wheelGeo = new THREE.CylinderGeometry(.34,.34,.24,20);
+wheelGeo.rotateZ(Math.PI/2);
+const wheelMat = new THREE.MeshStandardMaterial({color:V.roue, roughness:.8});
+[[-.85,-1.40],[.85,-1.40],[-.85,1.30],[.85,1.30]].forEach(([x,z])=>{
+  const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,.34,z); w.castShadow = true; scene.add(w);
+});
+
+window.__d = { scene, camera, car, renderer, THREE };
+renderer.render(scene, camera);
+
+// capture -> shotserver
+const t = document.createElement("canvas"); t.width=W; t.height=H;
+t.getContext("2d").drawImage(renderer.domElement,0,0,W,H);
+fetch("http://localhost:8099/?name=" + (new URLSearchParams(location.search).get("n") || "car"), { method:"POST", body:t.toDataURL("image/png") })
+  .then(r=>r.text()).then(n=>{ document.title = "OK " + n; }).catch(e=>{ document.title = "ERR " + e.message; });
+</script></body></html>
