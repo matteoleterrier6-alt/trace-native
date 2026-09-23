@@ -3,30 +3,16 @@
 //
 // La camera est pilotee par la position que le moteur publie deja : on evite
 // ainsi une seconde souscription GPS, qui doublerait la consommation.
-import { useEffect, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { Map, Camera } from "@maplibre/maplibre-react-native";
-import { chargerStyleTrace, VUE } from "./mapStyle";
-import { M } from "../theme";
+import { STYLE_TRACE, VUE } from "./mapStyle";
 
 export default function MapHost({ lat, lon, cap }) {
-  const [style, setStyle] = useState(null);
-
-  useEffect(() => {
-    let annule = false;
-    chargerStyleTrace()
-      .then((s) => { if (!annule) setStyle(s); })
-      .catch(() => { if (!annule) setStyle(null); }); // hors ligne : fond uni, l'app continue
-    return () => { annule = true; };
-  }, []);
-
-  if (!style) return <View style={[StyleSheet.absoluteFill, { backgroundColor: M.terre }]} />;
-
   return (
     <View style={StyleSheet.absoluteFill}>
       <Map
         style={StyleSheet.absoluteFill}
-        mapStyle={style}
+        mapStyle={STYLE_TRACE}
         logo={false}
         attribution={false}
         compass={false}
@@ -37,7 +23,7 @@ export default function MapHost({ lat, lon, cap }) {
         doubleTapZoom={false}
       >
         <Camera
-          center={[lon ?? 2.3364, lat ?? 48.8606]}
+          center={[lon ?? 7.5886, lat ?? 47.5596]}
           zoom={VUE.zoom}
           pitch={VUE.pitch}
           bearing={cap ?? 0}

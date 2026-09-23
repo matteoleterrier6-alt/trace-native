@@ -97,18 +97,14 @@ export function DriveScene({ live }) {
 }
 
 // La camera DOIT refleter l'inclinaison de MapLibre, sinon la voiture parait
-// mal posee sur la carte. MapLibre mesure son "pitch" depuis la verticale :
-// pitch 60 = axe de vue a 30 degres sous l'horizon, ce qui est la valeur de
-// navigation habituelle.
-export const PITCH_CARTE = 60;
-
-// ECHELLE. La taille apparente de la voiture n'est pas un choix libre : une
-// voiture fait 4,5 m, donc c'est le zoom de la carte qui la fixe. Ces valeurs
-// visent une voiture a ~15 % de la hauteur d'ecran, dans le tiers bas ; elles
-// seront accordees au zoom reel quand MapLibre sera branche.
-const RECUL = 22;      // metres derriere la voiture
-const HAUTEUR = 21;    // metres au-dessus de la route
-const VISEE = 13;      // metres devant la voiture
-
-export const CAMERA = { position: [0, HAUTEUR, RECUL], fov: 42, near: 0.5, far: 400 };
-export const LOOK_AT = [0, 0.5, -VISEE];
+// mal posee sur la carte. MapLibre mesure son "pitch" depuis la verticale.
+//
+// 40 degres et non 60 : a 60 l'horizon entre dans le cadre et on voit des
+// kilometres de ville. A 40 on voit sa rue et les suivantes, comme sur un GPS.
+//
+// L'ECHELLE, elle, est independante de la carte : au zoom d'un GPS une vraie
+// voiture ferait 11 pixels de long, donc comme Waze on dessine un marqueur
+// volontairement surdimensionne. Ces valeurs visent ~14 % de la hauteur
+// d'ecran, centre vers les deux tiers bas.
+export const CAMERA = { position: [0, 33.4, 22], fov: 42, near: 1, far: 300 };
+export const LOOK_AT = [0, 0, -6];

@@ -1,9 +1,10 @@
 // Carte cote web : maplibre-gl. Permet de juger le rendu dans un navigateur
-// sans attendre un development build.
+// sans attendre un development build. Le style est local : aucun telechargement
+// de style, donc un demarrage immediat et une chose de moins qui peut echouer.
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { chargerStyleTrace, VUE } from "./mapStyle";
+import { STYLE_TRACE, VUE } from "./mapStyle";
 import { M } from "../theme";
 
 export default function MapHost({ lat, lon, cap }) {
@@ -12,27 +13,17 @@ export default function MapHost({ lat, lon, cap }) {
 
   useEffect(() => {
     if (map.current || !div.current) return;
-    let annule = false;
-    chargerStyleTrace().then((style) => {
-      if (annule || !div.current) return;
-      map.current = new maplibregl.Map({
-        container: div.current,
-        style,
-        center: [lon ?? 2.3364, lat ?? 48.8606],
-        zoom: VUE.zoom,
-        pitch: VUE.pitch,
-        bearing: cap ?? 0,
-        attributionControl: false,
-        interactive: false,   // la carte suit le trajet, on ne la manipule pas
-      });
-      // La carte se centre en avant de la voiture : celle-ci apparait donc
-      // dans le tiers bas, comme sur un GPS.
-      map.current.on("load", () => {
-        const h = div.current?.clientHeight || 800;
-        map.current.setPadding({ top: h * VUE.avance * 2, bottom: 0, left: 0, right: 0 });
-      });
+    map.current = new maplibregl.Map({
+      container: div.current,
+      style: STYLE_TRACE,
+      center: [lon ?? 7.5886, lat ?? 47.5596],
+      zoom: VUE.zoom,
+      pitch: VUE.pitch,
+      bearing: cap ?? 0,
+      attributionControl: false,
+      interactive: false,   // la carte suit le trajet, on ne la manipule pas
     });
-    return () => { annule = true; map.current?.remove(); map.current = null; };
+    return () => { map.current?.remove(); map.current = null; };
   }, []);
 
   // Suivi : la carte glisse vers la position courante et pivote avec le cap.

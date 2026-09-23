@@ -1,83 +1,74 @@
-// Style de carte TRACE : tout blanc, mais l'eau et le vegetal restent
-// distinguables. Valide visuellement avant portage (proto/map.html).
+// Style de carte TRACE — ecrit a la main, volontairement minimal.
 //
-// On part d'un style ouvert et minimal puis on le repeint entierement :
-// plus sûr et plus court que d'ecrire 120 couches a la main, et on suit
-// automatiquement les evolutions du schema de tuiles.
+// Sept couches au lieu des 55 d'un style tout fait : on ne garde que ce qui
+// sert a conduire. Pas de source raster, pas de sprite d'icones, donc moins
+// de requetes et moins de choses qui peuvent echouer.
 //
-// Tuiles : OpenFreeMap, libre, sans cle d'API ni quota.
+// Tuiles : OpenFreeMap (schema OpenMapTiles), libres, sans cle ni quota.
 import { M } from "../theme";
 
-const SOURCE = "https://tiles.openfreemap.org/styles/positron";
+const TUILES = "https://tiles.openfreemap.org/planet";
+const POLICES = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const POLICE = ["Noto Sans Regular"];
 
-const estEau = (id) => /water|ocean|sea|river|lake/i.test(id);
-const estVert = (id) => /park|wood|forest|grass|green|landcover|landuse|pitch|garden|cemetery/i.test(id);
-const estRoute = (id) => /road|highway|street|motorway|trunk|primary|secondary|tertiary|transport/i.test(id);
-const estMajeure = (id) => /motorway|trunk|primary/i.test(id);
-const estLisere = (id) => /casing|outline/i.test(id);
+// Largeur des routes selon le zoom. Les axes majeurs sont plus larges et
+// plus clairs : ce sont eux qui structurent la lecture.
+const largeur = (min, max) => [
+  "interpolate", ["exponential", 1.4], ["zoom"],
+  12, min, 18, max,
+];
 
-export function repeindre(style) {
-  (style.layers || []).forEach((l) => {
-    const id = l.id || "";
-    if (l.type === "background") { l.paint = { "background-color": M.terre }; return; }
-    if (l.type === "fill") {
-      l.paint = l.paint || {};
-      l.paint["fill-color"] = estEau(id) ? M.eau : estVert(id) ? M.vert : M.terre;
-      l.paint["fill-opacity"] = 1;
-      delete l.paint["fill-outline-color"];
-      return;
-    }
-    if (l.type === "line") {
-      l.paint = l.paint || {};
-      if (estEau(id)) l.paint["line-color"] = M.eau;
-      // Les axes majeurs sont le point le plus clair : ils guident l'oeil.
-      // Le lisere est ce qui fait exister une route blanche sur fond blanc.
-      else if (estRoute(id)) l.paint["line-color"] = estLisere(id) ? M.liseré : (estMajeure(id) ? M.route : "#F8FAFB");
-      else l.paint["line-color"] = M.liseré;
-      return;
-    }
-    if (l.type === "symbol") {
-      l.paint = l.paint || {};
-      l.paint["text-color"] = M.attenue;
-      l.paint["text-halo-color"] = "#FFFFFF";
-      l.paint["text-halo-width"] = 1.6;
-      return;
-    }
-    if (l.type === "fill-extrusion") {
-      l.paint = { "fill-extrusion-color": M.bati, "fill-extrusion-opacity": 1 };
-      return;
-    }
-  });
+export const STYLE_TRACE = {
+  version: 8,
+  glyphs: POLICES,
+  sources: { omt: { type: "vector", url: TUILES } },
+  layers: [
+    { id: "fond", type: "background", paint: { "background-color": M.terre } },
 
-  // Batiments extrudes : c'est ce qui donne le relief de maquette.
-  const src = (style.layers || []).find((l) => l["source-layer"] === "building");
-  if (src && !style.layers.some((l) => l.id === "trace-bati")) {
-    style.layers.push({
-      id: "trace-bati", type: "fill-extrusion", source: src.source, "source-layer": "building",
-      minzoom: 14,
+    // Vegetal et eau : les deux seuls reperes autorises a se distinguer.
+    { id: "vegetation", type: "fill", source: "omt", "source-layer": "park",
+      paint: { "fill-color": M.vert } },
+    { id: "vegetation-sol", type: "fill", source: "omt", "source-layer": "landcover",
+      filter: ["in", ["get", "class"], ["literal", ["wood", "grass", "scrub"]]],
+      paint: { "fill-color": M.vert } },
+    { id: "eau", type: "fill", source: "omt", "source-layer": "water",
+      paint: { "fill-color": M.eau } },
+
+    // Les batiments AVANT les routes : leur relief ne doit pas manger la chaussee.
+    { id: "batiments", type: "fill-extrusion", source: "omt", "source-layer": "building",
+      minzoom: 15,
       paint: {
         "fill-extrusion-color": M.bati,
         "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 8],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
         "fill-extrusion-opacity": 1,
-      },
-    });
-  }
-  return style;
-}
+      } },
 
-export async function chargerStyleTrace() {
-  const brut = await fetch(SOURCE).then((r) => r.json());
-  return repeindre(brut);
-}
+    // Le lisere est ce qui fait exister une route blanche sur un fond blanc.
+    { id: "routes-lisere", type: "line", source: "omt", "source-layer": "transportation",
+      filter: ["!", ["in", ["get", "class"], ["literal", ["path", "track"]]]],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": M.liseré, "line-width": largeur(2.4, 22) } },
+    { id: "routes", type: "line", source: "omt", "source-layer": "transportation",
+      filter: ["!", ["in", ["get", "class"], ["literal", ["path", "track"]]]],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": M.route, "line-width": largeur(1.2, 18) } },
+
+    // Les noms de rues, comme sur un GPS.
+    { id: "noms-rues", type: "symbol", source: "omt", "source-layer": "transportation_name",
+      minzoom: 14,
+      layout: {
+        "text-field": ["get", "name"], "text-font": POLICE, "text-size": 11,
+        "symbol-placement": "line", "text-max-angle": 30,
+      },
+      paint: { "text-color": M.attenue, "text-halo-color": "#FFFFFF", "text-halo-width": 1.6 } },
+  ],
+};
 
 // Reglages de camera partages entre la carte et la scene 3D.
-// Seul le PITCH doit etre commun : il fait que la voiture parait couchee sur
-// le meme plan que la carte. L'echelle, elle, est independante — au zoom d'un
-// GPS une vraie voiture ferait 11 pixels, donc comme Waze on la dessine
-// volontairement surdimensionnee.
-export const VUE = {
-  pitch: 60,
-  zoom: 17.4,
-  avance: 0.28,   // la carte se centre en avant de la voiture (fraction de hauteur d'ecran)
-};
+//
+// LE PITCH EST LA VALEUR CRITIQUE. A 60 degres l'horizon entre dans le cadre
+// et on voit des kilometres de ville : c'etait l'erreur. A 40, la profondeur
+// est trois fois moindre — on voit sa rue et les suivantes, comme sur un GPS,
+// tout en gardant le relief des batiments.
+export const VUE = { pitch: 40, zoom: 17 };
