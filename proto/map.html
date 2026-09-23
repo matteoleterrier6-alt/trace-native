@@ -1,0 +1,105 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#EDEFF2}#m{position:absolute;inset:0}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-bottom-left{display:none}</style></head>
+<body><div id="m"></div>
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script>
+const Q=new URLSearchParams(location.search), num=(k,d)=>{const v=parseFloat(Q.get(k));return isNaN(v)?d:v;};
+
+// --- Palette TRACE : tout blanc, mais l'eau et le vegetal restent distinguables ---
+const P = {
+  terre:   "#EDEFF2",   // le sol, valeur de reference
+  eau:     "#DCE4EC",   // plus froid et plus sombre : lit comme de l'eau sans etre bleu
+  vert:    "#E4EAE2",   // legerement chaud/vert : lit comme du vegetal
+  routeMaj:"#FFFFFF",   // les axes sont le point le plus clair : ils guident l'oeil
+  routeMin:"#F8FAFB",
+  casing:  "#DFE3E8",   // liseré : c'est lui qui fait exister une route blanche sur fond blanc
+  bati:    "#F3F5F7",
+  batiTop: "#FAFBFC",
+  texte:   "#6B7C8A",
+};
+
+(async () => {
+  // On part d'un style ouvert et minimal, puis on le repeint entierement.
+  // Plus sûr que d'ecrire 120 couches a la main.
+  const style = await fetch("https://tiles.openfreemap.org/styles/positron").then(r=>r.json());
+
+  const estEau  = id => /water|ocean|sea|river|lake/i.test(id);
+  const estVert = id => /park|wood|forest|grass|green|landcover|landuse|pitch|garden|cemetery/i.test(id);
+  const estRoute= id => /road|highway|street|motorway|trunk|primary|secondary|tertiary|transport/i.test(id);
+  const majeure = id => /motorway|trunk|primary/i.test(id);
+
+  style.layers.forEach(l => {
+    const id = l.id || "";
+    if (l.type === "background") { l.paint = { "background-color": P.terre }; return; }
+    if (l.type === "fill") {
+      l.paint = l.paint || {};
+      l.paint["fill-color"] = estEau(id) ? P.eau : estVert(id) ? P.vert : P.terre;
+      l.paint["fill-opacity"] = 1;
+      delete l.paint["fill-outline-color"];
+      return;
+    }
+    if (l.type === "line") {
+      l.paint = l.paint || {};
+      if (estEau(id)) l.paint["line-color"] = P.eau;
+      else if (estRoute(id)) l.paint["line-color"] = /casing|outline/i.test(id) ? P.casing : (majeure(id) ? P.routeMaj : P.routeMin);
+      else l.paint["line-color"] = P.casing;
+      return;
+    }
+    if (l.type === "symbol") {
+      l.paint = l.paint || {};
+      l.paint["text-color"] = P.texte;
+      l.paint["text-halo-color"] = "#FFFFFF";
+      l.paint["text-halo-width"] = 1.6;
+      return;
+    }
+    if (l.type === "fill-extrusion") { l.paint = { "fill-extrusion-color": P.bati, "fill-extrusion-opacity": 1 }; return; }
+  });
+
+  const map = new maplibregl.Map({
+    container: "m", style,
+    center: [num("lng",2.3364), num("lat",48.8606)],
+    zoom: num("z",16.1), pitch: num("pitch",58), bearing: num("b",-22),
+    preserveDrawingBuffer: true, attributionControl: false,
+  });
+
+  map.on("load", () => {
+    // Batiments extrudes en blanc : c'est ce qui donne le relief de maquette.
+    const src = map.getStyle().layers.find(l => l["source-layer"] === "building");
+    if (src) {
+      map.addLayer({
+        id: "trace-bati", type: "fill-extrusion", source: src.source, "source-layer": "building",
+        minzoom: 14,
+        paint: {
+          "fill-extrusion-color": P.bati,
+          "fill-extrusion-height": ["coalesce", ["get","render_height"], ["get","height"], 8],
+          "fill-extrusion-base":   ["coalesce", ["get","render_min_height"], 0],
+          "fill-extrusion-opacity": 1,
+        },
+      });
+    }
+  });
+
+  map.on("idle", () => {
+    if (window.__done) return; window.__done = true;
+    const c = map.getCanvas();
+    const t = document.createElement("canvas"); t.width = 480; t.height = 1040;
+    t.getContext("2d").drawImage(c, 0, 0, 480, 1040);
+    fetch("http://localhost:8099/?name=" + (Q.get("n")||"map"), { method:"POST", body:t.toDataURL("image/png") })
+      .then(r=>r.text()).then(n=>document.title="OK "+n).catch(e=>document.title="ERR "+e.message);
+  });
+  // Harnais uniquement : quand l'onglet n'est pas peint, rAF est suspendu et
+  // MapLibre ne charge jamais ses tuiles. Les timers, eux, continuent.
+  // Uniquement quand l onglet n est pas peint (harnais) : sinon on laisse
+  // MapLibre piloter sa propre boucle, sans double rendu.
+  setInterval(() => { if (document.hidden) { try { map._render(performance.now()); } catch (e) {} } }, 33);
+  // Filet : si "idle" ne vient jamais, on capture quand meme.
+  setTimeout(() => { if (!window.__done) { window.__done = true; const c = map.getCanvas();
+    const t = document.createElement("canvas"); t.width = 480; t.height = 1040;
+    t.getContext("2d").drawImage(c, 0, 0, 480, 1040);
+    fetch("http://localhost:8099/?name=" + (Q.get("n")||"map") + "-filet", { method:"POST", body:t.toDataURL("image/png") })
+      .then(r=>r.text()).then(n=>document.title="FILET "+n); } }, 25000);
+  window.__map = map;
+})();
+</script></body></html>
